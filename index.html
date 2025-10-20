@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Собери печь — финальная версия (3 этапа)</title>
+<style>
+  :root{ --bg:#e3c49b; --ink:#3a1f0f; --panel:#f6e6c8; --accent:#be622f; --accent2:#8a3f18; --slot:#ffd93b; }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;}
+  header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--panel);border-bottom:3px solid #b88454;position:sticky;top:0;z-index:20}
+  header .title{font-weight:800;font-size:18px}
+  header .right .btn{margin-left:6px}
+  .btn{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:10px 14px;font-weight:800;box-shadow:0 2px 0 var(--accent2);cursor:pointer}
+  .btn.secondary{background:#7b5b3d}
+  .layout{display:grid;grid-template-columns:minmax(180px,220px) 1fr;gap:12px;min-height:calc(100vh - 58px);}
+  aside{background:var(--panel);border-right:3px solid #b88454;padding:12px;display:flex;flex-direction:column;gap:12px}
+  #game{position:relative;overflow:hidden;padding-bottom:70px}
+  #stove-area{position:relative;height:100%;min-height:640px;background:#e8cda5;overflow:hidden}
+  #stageBG{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:0;pointer-events:none}
+  .steps{position:absolute;top:10px;left:10px;display:flex;gap:8px;z-index:5;flex-wrap:wrap}
+  .chip{background:#ffe1b6;border:2px solid #9e6a39;border-radius:10px;padding:6px 8px;font-weight:700}
+  .chip.active{background:#ffd092}
+  .slot{position:absolute;border:2px dashed #9b6a00;border-radius:6px;background:var(--slot);box-shadow:0 0 0 3px rgba(255,217,59,0.35) inset;z-index:6;opacity:.95}
+  .slot.filled{border-color:transparent;background:transparent;box-shadow:none}
+  .brick,.archPiece,.damper,.gate,.pipe,.baseplate{position:absolute;border:2px solid #3a2a1a;border-radius:6px;z-index:7}
+  .brick{background:#c75b2a}
+  .archPiece{background:#c75b2a;border-radius:24px 24px 6px 6px}
+  .damper,.gate{background:#c2a786;box-shadow:inset -6px -6px 0 rgba(0,0,0,.12)}
+  .pipe{background:#f0dbc1}
+  .baseplate{background:#a0896a}
+  .ghost{position:fixed;pointer-events:none;opacity:.85;z-index:1000}
+  #tooldock{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;z-index:9; padding-bottom:constant(safe-area-inset-bottom); padding-bottom:env(safe-area-inset-bottom);}
+  #tooldock .tool{min-width:120px;height:48px;display:inline-flex;align-items:center;justify-content:center;background:var(--accent);border:2px solid #8a3f18;border-radius:10px;color:#fff;font-weight:800;cursor:grab}
+
+  .stageOverlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:200}
+  .stageOverlay .box{background:#fff8ea;color:#3a1f0f;border:3px solid #8a5a2f;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:24px 28px;max-width:520px;text-align:center}
+  .stageOverlay h3{margin:0 0 10px 0;font-size:24px}
+  .stageOverlay .btn{font-size:18px;padding:12px 18px}
+
+  /* Error feedback */
+  .shake{animation:shake .28s linear}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .smoke{position:absolute;width:18px;height:18px;border-radius:50%;
+         background:radial-gradient(circle at 40% 40%, rgba(255,255,255,.9) 0 30%, rgba(200,200,200,.8) 31% 70%, rgba(200,200,200,0) 71%);
+         pointer-events:none;opacity:.8;z-index:12;animation:smokeUp 1.2s ease-out forwards}
+  @keyframes smokeUp{0%{transform:translate(0,0) scale(1);opacity:.9}60%{transform:translate(-5px,-30px) scale(1.2);opacity:.6}100%{transform:translate(-10px,-60px) scale(1.4);opacity:0}}
+
+  /* Mobile adaptations */
+  @media (max-width: 820px) {
+    .layout{grid-template-columns:1fr; gap:8px;}
+    aside{border-right:none;border-bottom:3px solid #b88454}
+    #stove-area{min-height:520px;}
+    #stageBG{object-fit:contain}
+    #tooldock{
+      position:fixed; left:0; right:0; bottom:0;
+      transform:none; top:auto;
+      display:flex; flex-direction:row; gap:8px;
+      padding:10px; overflow-x:auto; z-index:999;
+      background:rgba(120,70,20,.96); border-top:3px solid #5c2a0f;
+      padding-bottom:constant(safe-area-inset-bottom);
+      padding-bottom:env(safe-area-inset-bottom);
+    }
+    #tooldock .tool{min-width:110px; height:52px; font-size:15px; border-radius:12px}
+  }
+  @media (max-width:420px){
+    #stove-area{min-height:480px;}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">Собери печь — финал (3 этапа)</div>
+    <div class="right">
+      <button class="btn secondary" id="btnPrev">Назад</button>
+      <button class="btn secondary" id="btnReset">Сбросить этап</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <div class="chip">Этапы:</div>
+      <div class="row" style="display:flex;gap:8px;flex-wrap:wrap">
+        <div class="chip" id="chip1">1 Фундамент</div>
+        <div class="chip" id="chip2">2 Устье</div>
+        <div class="chip" id="chip3">3 Дымоход</div>
+      </div>
+    </aside>
+
+    <div id="game">
+      <div id="stove-area">
+        <img id="stageBG" src="stage1.gif" alt="Фон этапа 1">
+        <div id="tooldock"></div>
+      </div>
+
+      <div class="stageOverlay" id="stageOverlay">
+        <div class="box">
+          <h3 id="doneTitle">Печь собрана! 🔥</h3>
+          <button class="btn" id="overlayClose">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const stageBG = document.getElementById('stageBG');
+const tools = document.getElementById('tooldock');
+const area = document.getElementById('stove-area');
+const overlay = document.getElementById('stageOverlay');
+const overlayClose = document.getElementById('overlayClose');
+const btnPrev = document.getElementById('btnPrev');
+const btnReset = document.getElementById('btnReset');
+
+let stage = 1;
+let slots = [];
+let filled = 0;
+
+// Percent slot helpers with size scaling (0.81 like before)
+function createSlot(xp, yp, wp, hp, type){
+  const s = document.createElement('div');
+  s.className='slot'; s.dataset.type = type; s.dataset.filled='0';
+  s.dataset.xp=xp; s.dataset.yp=yp; s.dataset.wp=wp; s.dataset.hp=hp;
+  area.appendChild(s); sizeSlot(s); slots.push(s); return s;
+}
+function sizeSlot(s){
+  const r = area.getBoundingClientRect();
+  s.style.left = (parseFloat(s.dataset.xp)*r.width)+'px';
+  s.style.bottom = (parseFloat(s.dataset.yp)*r.height)+'px';
+  s.style.width = (parseFloat(s.dataset.wp)*r.width*0.81)+'px';
+  s.style.height = (parseFloat(s.dataset.hp)*r.height*0.81)+'px';
+}
+function layout(){ slots.forEach(sizeSlot); }
+
+function clearStage(){
+  area.querySelectorAll('.slot,.brick,.archPiece,.damper,.gate,.pipe,.baseplate').forEach(n=>n.remove());
+  slots=[]; filled=0; tools.innerHTML='';
+}
+
+function setBG(n){ stageBG.src = 'stage'+n+'.gif'; }
+
+function makeTool(type,label){
+  const t = document.createElement('div');
+  t.className='tool'; t.textContent=label; t.dataset.type=type; t.draggable=true;
+  t.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain', type));
+  t.addEventListener('touchstart', startTouchDrag);
+  t.addEventListener('pointerdown', (e)=> startLiveDrag(e, type));
+  tools.appendChild(t); return t;
+}
+
+function snap(mx,my,type){
+  const small = window.innerWidth <= 820;
+  const margin = small ? 14 : 0;
+  for(const s of slots){
+    if(s.dataset.filled==='1' || s.dataset.type!==type) continue;
+    const r = s.getBoundingClientRect();
+    if(mx>=r.left-margin && mx<=r.right+margin && my>=r.top-margin && my<=r.bottom+margin) return s;
+  }
+  return null;
+}
+function place(slot){
+  const type = slot.dataset.type;
+  let el = document.createElement('div');
+  el.className = (type==='arch' ? 'archPiece' : type);
+  el.style.width = slot.style.width; el.style.height = slot.style.height;
+  const ar = area.getBoundingClientRect();
+  const bottom = parseFloat(slot.style.bottom); const h = parseFloat(slot.style.height);
+  const top = ar.height - bottom - h;
+  el.style.left = slot.style.left; el.style.top = top+'px';
+  area.appendChild(el);
+  slot.dataset.filled='1'; slot.classList.add('filled'); filled++;
+  const tb = tools.querySelector(`.tool[data-type="${type}"]`); if(tb) tb.remove();
+  if(filled===slots.length){ finalComplete(); }
+}
+
+// Wrong drop feedback ONLY on error
+function wrongDrop(mx,my){
+  area.classList.remove('shake'); void area.offsetWidth; area.classList.add('shake');
+  if (navigator.vibrate) { try{ navigator.vibrate([20,40,20]); }catch(e){} }
+  const ra = area.getBoundingClientRect();
+  const x = mx - ra.left; const y = my - ra.top;
+  for(let i=0;i<4;i++){
+    const s = document.createElement('div'); s.className='smoke';
+    const jx=(Math.random()*16-8), jy=(Math.random()*10-5);
+    s.style.left=(x-9+jx)+'px'; s.style.top=(y-9-jy)+'px';
+    area.appendChild(s); setTimeout(()=>s.remove(), 1300);
+  }
+}
+
+// DnD
+area.addEventListener('dragover',e=>e.preventDefault());
+area.addEventListener('drop', e=>{
+  e.preventDefault();
+  const type = e.dataTransfer.getData('text/plain');
+  const slot = snap(e.clientX,e.clientY,type);
+  if(slot) place(slot); else wrongDrop(e.clientX, e.clientY);
+});
+
+// Touch legacy
+let dragEl=null, ghost=null;
+function startTouchDrag(ev){
+  dragEl = ev.currentTarget; ev.preventDefault();
+  ghost = dragEl.cloneNode(true); ghost.className='ghost tool'; document.body.appendChild(ghost);
+  moveGhost(ev.touches[0]);
+  window.addEventListener('touchmove', onTouchMove, {passive:false});
+  window.addEventListener('touchend', onTouchEnd, {once:true});
+}
+function moveGhost(t){ ghost.style.left = (t.clientX-50)+'px'; ghost.style.top = (t.clientY-24)+'px'; }
+function onTouchMove(ev){ ev.preventDefault(); moveGhost(ev.touches[0]); }
+function onTouchEnd(ev){
+  const t = ev.changedTouches[0];
+  const slot = snap(t.clientX,t.clientY,dragEl.dataset.type);
+  if(slot) place(slot); else wrongDrop(t.clientX, t.clientY);
+  if(ghost) ghost.remove(); dragEl=null; ghost=null;
+  window.removeEventListener('touchmove', onTouchMove);
+}
+
+// Live drag
+let liveGhost=null, liveType=null;
+function startLiveDrag(e, type){
+  if(e.button!==undefined && e.button!==0) return;
+  liveType = type;
+  liveGhost = document.createElement('div');
+  liveGhost.className = 'tool ghost';
+  liveGhost.textContent = (e.currentTarget && e.currentTarget.textContent) || 'Элемент';
+  liveGhost.style.left = (e.clientX-50)+'px';
+  liveGhost.style.top  = (e.clientY-24)+'px';
+  document.body.appendChild(liveGhost);
+  window.addEventListener('pointermove', liveMove);
+  window.addEventListener('pointerup', liveEnd, {once:true});
+}
+function liveMove(e){
+  if(!liveGhost) return;
+  liveGhost.style.left = (e.clientX-50)+'px';
+  liveGhost.style.top  = (e.clientY-24)+'px';
+}
+function liveEnd(e){
+  if(!liveGhost) return;
+  const slot = snap(e.clientX, e.clientY, liveType);
+  if(slot) place(slot); else wrongDrop(e.clientX, e.clientY);
+  liveGhost.remove(); liveGhost=null; liveType=null;
+  window.removeEventListener('pointermove', liveMove);
+}
+
+// Final completion
+function finalComplete(){ overlay.style.display='flex'; }
+overlayClose.addEventListener('click', ()=> overlay.style.display='none');
+
+// Stages
+function stage1(){
+  clearStage(); setBG(1); stage=1;
+  document.getElementById('chip1').classList.add('active');
+  document.getElementById('chip2').classList.remove('active');
+  document.getElementById('chip3').classList.remove('active');
+
+  const y1=0.105, y2=0.172, y3=0.239;
+  const w=0.095, h=0.064, seam=0.004;
+  const x1=0.345, x2=x1+w+seam, x3=x2+w+seam;
+
+  createSlot(x1, y1, w, h, 'brick');
+  createSlot(x2, y1, w, h, 'brick');
+  createSlot(x3, y1, w, h, 'brick');
+
+  createSlot(x1, y2, w, h, 'brick');
+  createSlot(x2, y2, w, h*1.1, 'damper');
+  createSlot(x3, y2, w, h, 'brick');
+
+  createSlot(x1, y3, w, h, 'brick');
+  createSlot(x2, y3, w, h*1.1, 'gate');
+  createSlot(x3, y3, w, h, 'brick');
+
+  for(let i=0;i<7;i++) makeTool('brick','🧱 Кирпич');
+  makeTool('damper','🔩 Задвижка');
+  makeTool('gate','🧰 Заслонка');
+}
+function stage2(){
+  clearStage(); setBG(2); stage=2;
+  document.getElementById('chip1').classList.remove('active');
+  document.getElementById('chip2').classList.add('active');
+  document.getElementById('chip3').classList.remove('active');
+
+  const vxw=0.062, vxh=0.150, baseY=0.333;
+  const leftX=0.310, rightX=0.628;
+  createSlot(leftX,  baseY, vxw, vxh, 'brick');
+  createSlot(rightX, baseY, vxw, vxh, 'brick');
+
+  const seam=0.002;
+  const hy=baseY, hw=0.114, hh=0.062;
+  createSlot(leftX+vxw+seam, hy, hw, hh, 'brick');
+  createSlot(leftX+vxw+seam+hw+seam, hy, hw, hh, 'brick');
+
+  createSlot(0.458, baseY+vxh+seam, 0.12, 0.065, 'arch');
+
+  for(let i=0;i<4;i++) makeTool('brick','🧱 Кирпич');
+  makeTool('arch','⛏ Клин');
+}
+function stage3(){
+  clearStage(); setBG(3); stage=3;
+  document.getElementById('chip1').classList.remove('active');
+  document.getElementById('chip2').classList.remove('active');
+  document.getElementById('chip3').classList.add('active');
+
+  createSlot(0.412, 0.672, 0.20, 0.055, 'baseplate');
+  createSlot(0.465, 0.735, 0.085, 0.064, 'brick');
+  createSlot(0.465, 0.802, 0.085, 0.064, 'brick');
+  createSlot(0.476, 0.869, 0.065, 0.064, 'pipe');
+  createSlot(0.476, 0.935, 0.065, 0.064, 'pipe');
+
+  makeTool('baseplate','— Основание');
+  makeTool('brick','🧱 Кирпич'); makeTool('brick','🧱 Кирпич');
+  makeTool('pipe','🧱 Труба'); makeTool('pipe','🧱 Труба');
+}
+
+// Nav
+btnPrev.addEventListener('click', ()=>{
+  if(stage===2) stage1(); else if(stage===3) stage2();
+});
+btnReset.addEventListener('click', ()=>{
+  if(stage===1) stage1(); else if(stage===2) stage2(); else stage3();
+});
+
+window.addEventListener('resize', layout);
+window.addEventListener('orientationchange', layout);
+// Init
+(function(){ stage1(); layout(); })();
+</script>
+</body>
+</html>
